@@ -30,14 +30,31 @@ dependencies {
     // Testing
     testImplementation("io.ktor:ktor-server-test-host:$ktorVersion")
     testImplementation(kotlin("test"))
+    testImplementation("io.mockk:mockk:1.13.16")
+    // PostgreSQL driver
+    implementation("org.postgresql:postgresql:42.7.5")
+
+// Exposed SQL
+    implementation("org.jetbrains.exposed:exposed-core:0.58.0")
+    implementation("org.jetbrains.exposed:exposed-jdbc:0.58.0")
+    implementation("org.jetbrains.exposed:exposed-java-time:0.58.0")
+
+// HikariCP
+    implementation("com.zaxxer:HikariCP:6.2.1")
+
+// Flyway
+    implementation("org.flywaydb:flyway-core:11.3.4")
+    implementation("org.flywaydb:flyway-database-postgresql:11.3.4")
 }
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("user.timezone", "Asia/Kolkata")
 }
 kotlin {
     jvmToolchain(17)
 }
 application {
     mainClass.set("org.example.ApplicationKt")
+    applicationDefaultJvmArgs = listOf("-Duser.timezone=Asia/Kolkata")
 }
