@@ -41,7 +41,8 @@ dependencies {
 
 // HikariCP
     implementation("com.zaxxer:HikariCP:6.2.1")
-
+// REDIS
+    implementation("io.lettuce:lettuce-core:6.5.5.RELEASE")
 // Flyway
     implementation("org.flywaydb:flyway-core:11.3.4")
     implementation("org.flywaydb:flyway-database-postgresql:11.3.4")
