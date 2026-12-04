@@ -38,7 +38,9 @@ dependencies {
     implementation("org.jetbrains.exposed:exposed-core:0.58.0")
     implementation("org.jetbrains.exposed:exposed-jdbc:0.58.0")
     implementation("org.jetbrains.exposed:exposed-java-time:0.58.0")
-
+//KAFKA
+    // Kafka
+    implementation("org.apache.kafka:kafka-clients:3.9.1")
 // HikariCP
     implementation("com.zaxxer:HikariCP:6.2.1")
 // REDIS

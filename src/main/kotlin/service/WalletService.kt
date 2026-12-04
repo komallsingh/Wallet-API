@@ -1,13 +1,18 @@
 package org.example.service
 
 import org.example.cache.WalletCacheStore
+import org.example.messaging.WalletEvent
+import org.example.messaging.WalletEventPublisher
 import org.example.model.Wallet
 import org.example.repository.WalletRepository
 import java.math.BigDecimal
+import java.time.Instant
+import java.util.*
 
 class WalletService(
     private val repository: WalletRepository,
-    private val cache: WalletCacheStore? = null
+    private val cache: WalletCacheStore? = null,
+    private val eventPublisher: WalletEventPublisher? = null
 ) {
 
     fun createWallet(
@@ -57,7 +62,11 @@ class WalletService(
 
         // Invalidate cache only after successful repository operation
         evictCache(id)
-
+        publishEvent(
+            eventType = "WALLET_CREDITED",
+            wallet = updatedWallet,
+            amount = amount
+        )
         return updatedWallet
     }
 
@@ -69,7 +78,11 @@ class WalletService(
         val updatedWallet = repository.debit(id, amount)
 
         evictCache(id)
-
+        publishEvent(
+            eventType = "WALLET_DEBITED",
+            wallet = updatedWallet,
+            amount = amount
+        )
         return updatedWallet
     }
     private fun evictCache(id: String) {
@@ -77,6 +90,28 @@ class WalletService(
             cache?.evict(id)
         } catch (exception: Exception) {
             println("Redis cache invalidation failed: ${exception.message}")
+        }
+    }
+    private fun publishEvent(
+        eventType: String,
+        wallet: Wallet,
+        amount: BigDecimal
+    ) {
+
+        try {
+            val event = WalletEvent(
+                eventId = UUID.randomUUID().toString(),
+                eventType = eventType,
+                walletId = wallet.id,
+                amount = amount.toPlainString(),
+                balanceAfter = wallet.balance.toPlainString(),
+                occurredAt = Instant.now().toString()
+            )
+
+            eventPublisher?.publish(event)
+
+        } catch (exception: Exception) {
+            println("Kafka event publishing failed: ${exception.message}")
         }
     }
 }

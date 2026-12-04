@@ -14,6 +14,8 @@ import org.example.service.WalletService
 import org.example.repository.ExposedWalletRepository
 import io.ktor.server.application.ApplicationStopped
 import org.example.cache.RedisWalletCache
+import org.example.messaging.KafkaWalletEventConsumer
+import org.example.messaging.KafkaWalletEventPublisher
 
 fun main() {
 
@@ -38,18 +40,23 @@ fun Application.module() {
         println("Redis initialization failed: ${exception.message}")
     }
     val database = DatabaseFactory.init()
-
     val repository = ExposedWalletRepository(database)
     val walletCache = RedisWalletCache()
+    val kafkaPublisher = KafkaWalletEventPublisher()
+    val kafkaConsumer = KafkaWalletEventConsumer()
     val walletService = WalletService(
         repository = repository,
-        cache = walletCache
+        cache = walletCache,
+        eventPublisher = kafkaPublisher
     )
-
+    kafkaConsumer.start()
     routing {
         walletRoutes(walletService)
     }
     environment.monitor.subscribe(ApplicationStopped) {
+        kafkaConsumer.close()
+        kafkaPublisher.close()
+
         RedisFactory.close()
         DatabaseFactory.close()
     }
