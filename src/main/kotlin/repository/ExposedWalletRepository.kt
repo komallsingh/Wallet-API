@@ -1,13 +1,15 @@
 package org.example.repository
 
+import kotlinx.serialization.json.Json
+import org.example.messaging.WalletEvent
 import org.example.model.Wallet
 import org.example.service.InsufficientFundsException
 import org.example.service.WalletNotFoundException
 import org.jetbrains.exposed.sql.*
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.math.BigDecimal
-import java.util.UUID
+import java.time.OffsetDateTime
+import java.util.*
 
 class ExposedWalletRepository(
     private val database: Database
@@ -34,10 +36,9 @@ class ExposedWalletRepository(
             it[Wallets.balance] = initialBalance
         }
 
-        // Record the initial funding if there is any
         if (initialBalance > BigDecimal.ZERO) {
             WalletTransactions.insert {
-                it[WalletTransactions.walletId] = id
+                it[walletId] = id
                 it[amount] = initialBalance
                 it[type] = "CREDIT"
             }
@@ -62,51 +63,62 @@ class ExposedWalletRepository(
             rowToWallet(row)
         }
 
+    // Existing method retained for compatibility.
     override fun credit(
         id: String,
         amount: BigDecimal
-    ): Wallet = transaction(database) {
+    ): Wallet = updateWallet(
+        id = id,
+        amount = amount,
+        type = "CREDIT"
+    )
 
-        require(amount > BigDecimal.ZERO) {
-            "Credit amount must be positive"
-        }
-
-        // Lock the wallet row while updating it
-        val row = Wallets
-            .selectAll()
-            .where { Wallets.id eq id }
-            .forUpdate()
-            .singleOrNull()
-            ?: throw WalletNotFoundException()
-
-        val currentBalance = row[Wallets.balance]
-
-        val updatedBalance = currentBalance.add(amount)
-
-        Wallets.update({ Wallets.id eq id }) {
-            it[Wallets.balance] = updatedBalance
-        }
-
-        WalletTransactions.insert {
-            it[WalletTransactions.walletId] = id
-            it[WalletTransactions.amount] = amount
-            it[WalletTransactions.type] = "CREDIT"
-        }
-
-        Wallet(
-            id = id,
-            ownerId = row[Wallets.ownerId],
-            balance = updatedBalance
-        )
-    }
-
+    // Existing method retained for compatibility.
     override fun debit(
         id: String,
         amount: BigDecimal
+    ): Wallet = updateWallet(
+        id = id,
+        amount = amount,
+        type = "DEBIT"
+    )
+
+    override fun creditWithOutbox(
+        id: String,
+        amount: BigDecimal,
+        eventId: String,
+        occurredAt: String
+    ): Wallet = updateWallet(
+        id = id,
+        amount = amount,
+        type = "CREDIT",
+        eventId = eventId,
+        occurredAt = occurredAt
+    )
+
+    override fun debitWithOutbox(
+        id: String,
+        amount: BigDecimal,
+        eventId: String,
+        occurredAt: String
+    ): Wallet = updateWallet(
+        id = id,
+        amount = amount,
+        type = "DEBIT",
+        eventId = eventId,
+        occurredAt = occurredAt
+    )
+
+    private fun updateWallet(
+        id: String,
+        amount: BigDecimal,
+        type: String,
+        eventId: String? = null,
+        occurredAt: String? = null
     ): Wallet = transaction(database) {
 
         require(amount > BigDecimal.ZERO) {
-            "Debit amount must be positive"
+            "$type amount must be positive"
         }
 
         val row = Wallets
@@ -118,31 +130,69 @@ class ExposedWalletRepository(
 
         val currentBalance = row[Wallets.balance]
 
-        if (currentBalance < amount) {
-            throw InsufficientFundsException()
-        }
+        val updatedBalance = when (type) {
+            "CREDIT" -> currentBalance.add(amount)
 
-        val updatedBalance = currentBalance.subtract(amount)
+            "DEBIT" -> {
+                if (currentBalance < amount) {
+                    throw InsufficientFundsException()
+                }
+
+                currentBalance.subtract(amount)
+            }
+
+            else -> error("Unsupported transaction type")
+        }
 
         Wallets.update({ Wallets.id eq id }) {
             it[Wallets.balance] = updatedBalance
         }
 
         WalletTransactions.insert {
-            it[WalletTransactions.walletId] = id
+            it[walletId] = id
             it[WalletTransactions.amount] = amount
-            it[WalletTransactions.type] = "DEBIT"
+            it[WalletTransactions.type] = type
         }
 
-        Wallet(
+        val wallet = Wallet(
             id = id,
             ownerId = row[Wallets.ownerId],
             balance = updatedBalance
         )
+
+        // This insert is in the SAME PostgreSQL transaction.
+        if (eventId != null && occurredAt != null) {
+
+            val event = WalletEvent(
+                eventId = eventId,
+                eventType = "WALLET_${type}ED",
+                walletId = wallet.id,
+                amount = amount.toPlainString(),
+                balanceAfter = updatedBalance.toPlainString(),
+                occurredAt = occurredAt
+            )
+
+            OutboxEvents.insert {
+                it[OutboxEvents.id] = event.eventId
+                it[OutboxEvents.eventType] = event.eventType
+                it[OutboxEvents.walletId] = event.walletId
+                it[OutboxEvents.payload] =
+                    Json.encodeToString(event)
+
+                it[OutboxEvents.status] = "PENDING"
+                it[OutboxEvents.attempts] = 0
+                it[OutboxEvents.nextAttemptAt] =
+                    OffsetDateTime.now()
+
+                it[OutboxEvents.createdAt] =
+                    OffsetDateTime.now()
+            }
+        }
+
+        wallet
     }
 
     private fun rowToWallet(row: ResultRow): Wallet {
-
         return Wallet(
             id = row[Wallets.id],
             ownerId = row[Wallets.ownerId],

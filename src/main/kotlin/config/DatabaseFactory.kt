@@ -42,4 +42,11 @@ object DatabaseFactory {
             dataSource.close()
         }
     }
+    fun getDataSource(): HikariDataSource {
+        check(::dataSource.isInitialized) {
+            "Database has not been initialized"
+        }
+
+        return dataSource
+    }
 }

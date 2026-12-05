@@ -16,6 +16,8 @@ import io.ktor.server.application.ApplicationStopped
 import org.example.cache.RedisWalletCache
 import org.example.messaging.KafkaWalletEventConsumer
 import org.example.messaging.KafkaWalletEventPublisher
+import org.example.messaging.OutboxPublisher
+import org.example.repository.OutboxRepository
 
 fun main() {
 
@@ -44,20 +46,36 @@ fun Application.module() {
     val walletCache = RedisWalletCache()
     val kafkaPublisher = KafkaWalletEventPublisher()
     val kafkaConsumer = KafkaWalletEventConsumer()
+    val outboxRepository = OutboxRepository(
+        DatabaseFactory.getDataSource()
+    )
+
+    val outboxPublisher = OutboxPublisher(
+        repository = outboxRepository,
+        kafkaPublisher = kafkaPublisher
+    )
     val walletService = WalletService(
         repository = repository,
-        cache = walletCache,
-        eventPublisher = kafkaPublisher
+        cache = walletCache
     )
     kafkaConsumer.start()
+    outboxPublisher.start()
     routing {
         walletRoutes(walletService)
     }
     environment.monitor.subscribe(ApplicationStopped) {
+        outboxPublisher.close()
+
         kafkaConsumer.close()
+
         kafkaPublisher.close()
 
-        RedisFactory.close()
+        try {
+            RedisFactory.close()
+        } catch (exception: Exception) {
+            println("Redis shutdown failed: ${exception.message}")
+        }
+
         DatabaseFactory.close()
     }
 }
