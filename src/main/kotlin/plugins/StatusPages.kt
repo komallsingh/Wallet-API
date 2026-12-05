@@ -8,6 +8,7 @@ import io.ktor.server.response.*
 import org.example.dto.ErrorResponse
 import org.example.service.InsufficientFundsException
 import org.example.service.WalletNotFoundException
+import org.example.service.IdempotencyConflictException
 
 fun Application.configureStatusPages() {
 
@@ -69,6 +70,15 @@ fun Application.configureStatusPages() {
                 ErrorResponse(
                     code = "INTERNAL_SERVER_ERROR",
                     message = "An unexpected error occurred"
+                )
+            )
+        }
+        exception<IdempotencyConflictException> { call, _ ->
+            call.respond(
+                HttpStatusCode.Conflict,
+                ErrorResponse(
+                    code = "IDEMPOTENCY_KEY_REUSED",
+                    message = "This idempotency key was already used with a different request"
                 )
             )
         }

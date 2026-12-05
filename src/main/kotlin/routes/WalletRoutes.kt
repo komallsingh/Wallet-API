@@ -1,3 +1,4 @@
+
 package org.example.routes
 
 import io.ktor.http.*
@@ -13,9 +14,7 @@ import java.math.BigDecimal
 
 fun Route.walletRoutes(walletService: WalletService) {
 
-    // CREATE WALLET
     post("/wallets") {
-
         val request = call.receive<CreateWalletRequest>()
 
         val wallet = walletService.createWallet(
@@ -23,61 +22,49 @@ fun Route.walletRoutes(walletService: WalletService) {
             initialBalance = request.initialBalance.toBigDecimal()
         )
 
-        call.respond(
-            HttpStatusCode.Created,
-            wallet.toResponse()
-        )
+        call.respond(HttpStatusCode.Created, wallet.toResponse())
     }
 
-    // GET WALLET
     get("/wallets/{id}") {
-
         val id = call.parameters["id"]
             ?: throw IllegalArgumentException("Wallet ID is required")
 
-        val wallet = walletService.getWallet(id)
-
-        call.respond(
-            HttpStatusCode.OK,
-            wallet.toResponse()
-        )
+        call.respond(HttpStatusCode.OK, walletService.getWallet(id).toResponse())
     }
 
-    // CREDIT WALLET
     post("/wallets/{id}/credit") {
-
         val id = call.parameters["id"]
             ?: throw IllegalArgumentException("Wallet ID is required")
+
+        val key = call.request.headers["Idempotency-Key"]
+            ?: throw IllegalArgumentException("Idempotency-Key header is required")
 
         val request = call.receive<MoneyRequest>()
 
         val wallet = walletService.credit(
             id = id,
-            amount = request.amount.toBigDecimal()
+            amount = request.amount.toBigDecimal(),
+            idempotencyKey = key
         )
 
-        call.respond(
-            HttpStatusCode.OK,
-            wallet.toResponse()
-        )
+        call.respond(HttpStatusCode.OK, wallet.toResponse())
     }
 
-    // DEBIT WALLET
     post("/wallets/{id}/debit") {
-
         val id = call.parameters["id"]
             ?: throw IllegalArgumentException("Wallet ID is required")
+
+        val key = call.request.headers["Idempotency-Key"]
+            ?: throw IllegalArgumentException("Idempotency-Key header is required")
 
         val request = call.receive<MoneyRequest>()
 
         val wallet = walletService.debit(
             id = id,
-            amount = request.amount.toBigDecimal()
+            amount = request.amount.toBigDecimal(),
+            idempotencyKey = key
         )
 
-        call.respond(
-            HttpStatusCode.OK,
-            wallet.toResponse()
-        )
+        call.respond(HttpStatusCode.OK, wallet.toResponse())
     }
 }

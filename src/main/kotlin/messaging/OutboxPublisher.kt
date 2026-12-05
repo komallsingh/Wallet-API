@@ -11,11 +11,8 @@ class OutboxPublisher(
     private val repository: OutboxRepository,
     private val kafkaPublisher: KafkaWalletEventPublisher
 ) {
-
     private val running = AtomicBoolean(false)
-
     private val executor = Executors.newSingleThreadScheduledExecutor()
-
     fun start() {
 
         if (!running.compareAndSet(false, true)) {
@@ -41,32 +38,22 @@ class OutboxPublisher(
     }
 
     private fun publishPendingEvents() {
-
         val records = repository.claimBatch(20)
-
         for (record in records) {
-
             try {
-
                 val event = Json.decodeFromString<WalletEvent>(
                     record.payload
                 )
-
                 kafkaPublisher.publish(event)
-
                 repository.markPublished(record.id)
-
                 println(
                     "Outbox event published: ${record.id}"
                 )
-
             } catch (exception: Exception) {
-
                 println(
                     "Outbox publishing failed for ${record.id}: " +
                             exception.message
                 )
-
                 try {
                     repository.markFailed(
                         record.id,

@@ -42,10 +42,11 @@ fun Application.module() {
         println("Redis initialization failed: ${exception.message}")
     }
     val database = DatabaseFactory.init()
-    val repository = ExposedWalletRepository(database)
+    val dataSource = DatabaseFactory.getDataSource()
+    val repository = ExposedWalletRepository(dataSource)
     val walletCache = RedisWalletCache()
     val kafkaPublisher = KafkaWalletEventPublisher()
-    val kafkaConsumer = KafkaWalletEventConsumer()
+    val kafkaConsumer = KafkaWalletEventConsumer(dataSource)
     val outboxRepository = OutboxRepository(
         DatabaseFactory.getDataSource()
     )

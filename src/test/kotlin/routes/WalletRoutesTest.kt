@@ -54,7 +54,7 @@ class WalletRoutesTest {
         val creditResponse = client.post("/wallets/$walletId/credit") {
 
             contentType(ContentType.Application.Json)
-
+            header("Idempotency-Key", "credit-test-001")
             setBody("""{"amount":"200.00"}""")
         }
 
@@ -78,7 +78,7 @@ class WalletRoutesTest {
         val debitResponse = client.post("/wallets/$walletId/debit") {
 
             contentType(ContentType.Application.Json)
-
+            header("Idempotency-Key", "debit-test-001")
             setBody("""{"amount":"100.00"}""")
         }
 
@@ -163,7 +163,7 @@ class WalletRoutesTest {
         val response = client.post("/wallets/$walletId/debit") {
 
             contentType(ContentType.Application.Json)
-
+            header("Idempotency-Key", "insufficient-funds-test")
             setBody("""{"amount":"500.00"}""")
         }
 
@@ -204,7 +204,7 @@ class WalletRoutesTest {
         val response = client.post("/wallets/$walletId/credit") {
 
             contentType(ContentType.Application.Json)
-
+            header("Idempotency-Key", "zero-amount-test")
             setBody("""{"amount":"0"}""")
         }
 

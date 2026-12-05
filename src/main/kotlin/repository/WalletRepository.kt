@@ -37,4 +37,28 @@ interface WalletRepository {
         eventId: String,
         occurredAt: String
     ): Wallet = debit(id, amount)
+    fun creditIdempotent(
+        id: String,
+        amount: BigDecimal,
+        idempotencyKey: String,
+        eventId: String,
+        occurredAt: String
+    ): Wallet = creditWithOutbox(id, amount, eventId, occurredAt)
+
+    fun debitIdempotent(
+        id: String,
+        amount: BigDecimal,
+        idempotencyKey: String,
+        eventId: String,
+        occurredAt: String
+    ): Wallet = debitWithOutbox(id, amount, eventId, occurredAt)
+
+    fun debitAtomic(id: String, amount: BigDecimal): Wallet =
+        debit(id, amount)
+
+    fun debitPessimistic(id: String, amount: BigDecimal): Wallet =
+        debit(id, amount)
+
+    fun debitOptimistic(id: String, amount: BigDecimal): Wallet =
+        debit(id, amount)
 }

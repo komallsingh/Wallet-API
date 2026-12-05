@@ -1,3 +1,4 @@
+
 package org.example.service
 
 import org.example.cache.WalletCacheStore
@@ -15,18 +16,12 @@ class WalletService(
     fun createWallet(
         ownerId: String,
         initialBalance: BigDecimal
-    ): Wallet {
-        return repository.createWallet(ownerId, initialBalance)
-    }
+    ): Wallet = repository.createWallet(ownerId, initialBalance)
 
     fun getWallet(id: String): Wallet {
-
         try {
-            val cachedWallet = cache?.get(id)
-
-            if (cachedWallet != null) {
-                return cachedWallet
-            }
+            val cached = cache?.get(id)
+            if (cached != null) return cached
         } catch (exception: Exception) {
             println("Redis read failed: ${exception.message}")
         }
@@ -42,39 +37,50 @@ class WalletService(
         return wallet
     }
 
+    // Compatibility methods for internal callers.
+    fun credit(id: String, amount: BigDecimal): Wallet =
+        repository.creditWithOutbox(
+            id, amount, UUID.randomUUID().toString(), Instant.now().toString()
+        ).also { evictCache(id) }
+
+    fun debit(id: String, amount: BigDecimal): Wallet =
+        repository.debitWithOutbox(
+            id, amount, UUID.randomUUID().toString(), Instant.now().toString()
+        ).also { evictCache(id) }
+
+    // Idempotent API methods.
     fun credit(
         id: String,
-        amount: BigDecimal
-    ): Wallet {
-
-        val updatedWallet = repository.creditWithOutbox(
-            id = id,
-            amount = amount,
-            eventId = UUID.randomUUID().toString(),
-            occurredAt = Instant.now().toString()
-        )
-
-        evictCache(id)
-
-        return updatedWallet
-    }
+        amount: BigDecimal,
+        idempotencyKey: String
+    ): Wallet = repository.creditIdempotent(
+        id,
+        amount,
+        idempotencyKey,
+        UUID.randomUUID().toString(),
+        Instant.now().toString()
+    ).also { evictCache(id) }
 
     fun debit(
         id: String,
-        amount: BigDecimal
-    ): Wallet {
+        amount: BigDecimal,
+        idempotencyKey: String
+    ): Wallet = repository.debitIdempotent(
+        id,
+        amount,
+        idempotencyKey,
+        UUID.randomUUID().toString(),
+        Instant.now().toString()
+    ).also { evictCache(id) }
 
-        val updatedWallet = repository.debitWithOutbox(
-            id = id,
-            amount = amount,
-            eventId = UUID.randomUUID().toString(),
-            occurredAt = Instant.now().toString()
-        )
+    fun debitAtomic(id: String, amount: BigDecimal): Wallet =
+        repository.debitAtomic(id, amount).also { evictCache(id) }
 
-        evictCache(id)
+    fun debitPessimistic(id: String, amount: BigDecimal): Wallet =
+        repository.debitPessimistic(id, amount).also { evictCache(id) }
 
-        return updatedWallet
-    }
+    fun debitOptimistic(id: String, amount: BigDecimal): Wallet =
+        repository.debitOptimistic(id, amount).also { evictCache(id) }
 
     private fun evictCache(id: String) {
         try {
